@@ -181,4 +181,4 @@ echo "Background process started. Exiting Hyprland..."
 sleep 1
 
 # Now exit Hyprland (nohup process will continue running)
-hyprctl dispatch exit
+hyprctl dispatch 'hl.dsp.exit()'
