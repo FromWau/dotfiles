@@ -32,7 +32,7 @@ actions = { shutdown = "systemctl poweroff" }
 text = "Logout"
 keywords = ["logout", "exit", "hyprland"]
 icon = "system-log-out"
-actions = { logout = "hyprctl dispatch exit" }
+actions = { logout = "hyprctl dispatch 'hl.dsp.exit()'" }
 
 [[entries]]
 text = "GPU Enable"
