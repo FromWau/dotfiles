@@ -46,6 +46,23 @@ The *philosophy* (type your errors, never leak strings out of data/domain, decid
 - The sealed root keeps `when` exhaustive: adding a failure is a compile error at every site that must handle it.
 - **Respect cancellation in `catch` blocks**: call `currentCoroutineContext().ensureActive()` before returning an error, so a cancelled scope rethrows instead of being swallowed into a `Result.Error`.
 - **Never catch `CancellationException`** — let it propagate. (Mapping a typed error to a user-facing string via `UiText`/`StringResource` is a presentation concern — see `compose`.)
+- **A library catches its own exceptions, and none of its user's.** Catch at the closest point where your library's own code (or a dependency it calls) throws, and turn that into its typed error there. A block the user hands in (an action, a converter, a callback, a renderer) is not wrapped: it reports an expected failure by *returning* the typed error, and a throw is a bug in the user's code that propagates unchanged with its own stack trace. Wrapping user blocks hides bugs behind a message and grows a list of throwables that must escape anyway (`Error`, `TODO()`, cancellation, `InterruptedException`, timeouts). Say so in the lambda parameter's KDoc: "a throw from this block is not caught".
+  ```kotlin
+  // library: its own failure is caught where it happens and becomes a typed error
+  fun readConfig(path: Path): Result<String, ConfigError> = try {
+      Result.Success(SystemFileSystem.source(path).buffered().readString())
+  } catch (e: IOException) {
+      Result.Error(ConfigError.Unreadable(path))
+  }
+
+  // library: the user's block is called as is, no try around it
+  fun <T> Option.map(convert: (String) -> Result<T, BadValue>): Option<T> = ...
+
+  // user: bad input is a returned error, not a throw
+  option("port").map { it.toIntOrNull()?.let(Result::Success) ?: Result.Error(BadValue("not a number")) }
+  // user: a throw (here `TODO()`) is a bug in this block and crashes with its stack trace
+  option("later").map { TODO() }
+  ```
 
 ## Ranked Domain Types — Don't Compare Enums with `<`/`>`
 
