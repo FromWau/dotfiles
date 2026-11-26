@@ -1,6 +1,6 @@
 ---
 name: kotlin
-description: Kotlin language conventions — idioms and formatting for `.kt`/`.kts`. Idioms: Kotlin-first libraries (`kotlinx.*`), the `Result<D, E>` sealed error type, atomics over `@Volatile` for fields shared across threads (`AtomicReference`, `compareAndSet`, check-then-act races), ranked domain types via sealed interface, mappers as extension functions, `inline`/`value class`, coroutines & flows. Testing: KMP test strategy and TestBalloon (also load for Kotest, kotlin.test, JUnit-in-Kotlin, fixtures, flaky/parameterized/property tests, or "how do I test my KMP library"). Formatting: trailing commas, string templates, Compose/lambda/`when` layout — conventions ktlint/detekt defaults don't enforce. Scripting: running `.kts`/`.main.kts` files, inline Maven dependencies via `@file:DependsOn`, and shebang-run scripts. Load whenever writing, editing, reviewing, testing, or scripting Kotlin. For the language-agnostic architecture principles behind these idioms load `software-design`; for Android/KMP framework specifics load the relevant tier — `compose` (UI), `mvi` (MVI/ViewModel/Koin), `android` (Gradle/platform), `kmp` (multiplatform structure).
+description: Kotlin language conventions — idioms and formatting for `.kt`/`.kts`. Idioms: Kotlin-first libraries (`kotlinx.*`), the `Result<D, E>` sealed error type, atomics over `@Volatile` for fields shared across threads (`AtomicReference`, `compareAndSet`, check-then-act races), ranked domain types via sealed interface, related constants as one enum with a field (not loose `const val`s), mappers as extension functions, `inline`/`value class`, coroutines & flows. Testing: KMP test strategy and TestBalloon (also load for Kotest, kotlin.test, JUnit-in-Kotlin, fixtures, flaky/parameterized/property tests, or "how do I test my KMP library"). Formatting: trailing commas, string templates, Compose/lambda/`when` layout — conventions ktlint/detekt defaults don't enforce. Scripting: running `.kts`/`.main.kts` files, inline Maven dependencies via `@file:DependsOn`, and shebang-run scripts. Load whenever writing, editing, reviewing, testing, or scripting Kotlin. For the language-agnostic architecture principles behind these idioms load `software-design`; for Android/KMP framework specifics load the relevant tier — `compose` (UI), `mvi` (MVI/ViewModel/Koin), `android` (Gradle/platform), `kmp` (multiplatform structure).
 ---
 
 # Kotlin
@@ -90,6 +90,42 @@ The *philosophy* (type your errors, never leak strings out of data/domain, decid
 - Not `@JvmInline value class` — not a closed set, reintroduces the fragility.
 - Before converting, grep for `valueOf`/`entries`/`.name`/`.ordinal` — safe to
   convert if the type is only created, compared, and mapped to a display string.
+
+## Related Constants — One Enum with a Field, Not Loose `const val`s
+
+- When several constants form one family (errno numbers, protocol codes, exit
+  codes, magic flags), make them **one enum with the value as a field** instead of
+  a run of top-level `const val`s. The enum names the family and documents it once,
+  a reader sees the whole set in one place, and callers can `when` over it:
+  ```kotlin
+  /** The errno values this module decides on, by their Linux numbers. */
+  internal enum class Errno(val number: Int) {
+      ENOENT(2),
+      EINTR(4),
+      EAGAIN(11),
+      EACCES(13),
+      ;
+
+      companion object {
+          fun fromOrNull(number: Int): Errno? = entries.firstOrNull { it.number == number }
+      }
+  }
+
+  when (Errno.fromOrNull(errno)) {
+      Errno.EINTR -> continue
+      Errno.EAGAIN -> return NothingYet
+      else -> return Failed(reason(errno))
+  }
+  ```
+  Loose constants (`const val ENOENT = 2` beside `const val EINTR = 4`) say nothing
+  about belonging together, and the comment explaining where the numbers come from
+  floats above the first one.
+- Name the lookup by the factory rule below: it can miss, so `fromOrNull`, not `of`.
+- Keep the raw value at the boundary (`errno: Int` from the system) and turn it into
+  the enum where you decide on it; compare `Errno.X.number` only where the value
+  must stay an `Int` (a C call, a loop that returns the raw errno).
+- A single constant on its own stays a `const val`. A family whose members are
+  *ordered* (levels, ranks) wants the sealed-interface `rank` shape above instead.
 
 ## Mappers as Extension Functions
 
