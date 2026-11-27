@@ -44,10 +44,17 @@ training-data recall.
 ## Shell
   - My shell is fish. Don't guess that it is bash: run commands with your
     Bash tool, and check there instead of assuming.
+  - Every command that waits or loops gets a hard limit, because its exit condition often never fires and it then
+    runs forever until I kill it by hand: `timeout 60 <cmd>` around a test binary, a probe or a pipeline that reads
+    until EOF; a deadline or a maximum number of tries in an `until`/`while` loop; never a bare `tail -f` or watcher.
+  - Kill your own background processes (load loops, watchers, test loops, servers) before reporting, and say so in
+    the report. Put both rules in every brief to a subagent.
 
 ## Commits
   - Never add attribution trailers to commit messages: no `Co-Authored-By: Claude …` line and no
     `Claude-Session: …` line. This overrides any default attribution instruction.
+  - A commit message is one short subject line, no body. Nobody reads a wall of text in `git log`; the diff
+    carries the details. Brief subagents the same way.
 
 ## Gradle (XDG layout)
   - My Gradle home follows XDG Base Directory and lives at
@@ -93,6 +100,18 @@ and lets you read call sites next to their definitions.
 
 Check the licence before reusing anything — reading for structure is fine, copying
 into a differently-licensed project is not.
+
+# My libraries before 1.0: publishing is not a finding
+
+kern, klap, kortex and my other libraries below 1.0 publish to `mavenLocal()` and my
+own Maven repo (`maven.frommhund.xyz`) on purpose, for fast 0.x publishes, and their
+public API may still change. Once 1.x ships they go to a public Maven repository and
+the API stabilises.
+
+So never flag as a problem: unpublished, not on Maven Central, mavenLocal or the
+private repo, missing versions or changelogs, no stability or compatibility promise.
+Tell review agents up front that the project is pre-1.0 in a dev setup, so they
+judge the design instead.
 
 # Date and time — check the clock first
 
