@@ -1,6 +1,6 @@
 ---
 name: gradle
-description: Gradle build best practices — the official "golden path" (authored by Gradle + JetBrains + Google) for structuring and configuring Gradle builds in any Kotlin/JVM/Android/KMP project. Headline set: use the **Kotlin DSL** (`build.gradle.kts`), stay on the **latest Gradle patch**, apply plugins via the **`plugins {}` block** (never the `buildscript` classpath), don't declare the **Kotlin stdlib** dependency, centralize versions in a **version catalog** (`gradle/libs.versions.toml`), declare **repositories in `settings.gradle.kts`** with `RepositoriesMode.FAIL_ON_PROJECT_REPOS`, **modularize** the build, extract shared config into **convention plugins** in a `build-logic` included build (favour it over `buildSrc`), enable the **configuration cache + build cache**, and **validate the Gradle wrapper** in CI. Load whenever running `./gradlew` or writing, reviewing, or refactoring Gradle build files — `build.gradle.kts`, `settings.gradle.kts`, `libs.versions.toml`, `gradle.properties`, convention/precompiled-script plugins, `buildSrc`/`build-logic`, config-cache/build-cache setup, dependency/repository declarations — or when asked "is my Gradle build set up right / how should I structure this build", even when the skill isn't named. Also load for anything that gets published, such as `maven-publish` setup, POMs, release repositories, versioning, tagging and releasing a library, dependencies between the modules of a published library, and a Gradle plugin that several builds share. Companion to `android` (AGP + daemon-JDK toolchain specifics), `kotlin` (language idioms), and `kmp` (multiplatform source-set structure). For the Android Gradle Plugin toolchain and daemon-JDK setup specifically, load `android`.
+description: Gradle build best practices — the official "golden path" (authored by Gradle + JetBrains + Google) for structuring and configuring Gradle builds in any Kotlin/JVM/Android/KMP project. Headline set: use the **Kotlin DSL** (`build.gradle.kts`), stay on the **latest Gradle patch**, apply plugins via the **`plugins {}` block** (never the `buildscript` classpath), don't declare the **Kotlin stdlib** dependency, centralize versions in a **version catalog** (`gradle/libs.versions.toml`), declare **repositories in `settings.gradle.kts`** with `RepositoriesMode.FAIL_ON_PROJECT_REPOS`, **modularize** the build, extract shared config into **convention plugins** in a `build-logic` included build (favour it over `buildSrc`), enable the **configuration cache + build cache**, and **validate the Gradle wrapper** in CI. Load whenever running `./gradlew` or writing, reviewing, or refactoring Gradle build files — `build.gradle.kts`, `settings.gradle.kts`, `libs.versions.toml`, `gradle.properties`, convention/precompiled-script plugins, `buildSrc`/`build-logic`, config-cache/build-cache setup, dependency/repository declarations — or when asked "is my Gradle build set up right / how should I structure this build", even when the skill isn't named. Also load for anything that gets published, such as `maven-publish` setup, POMs, release repositories, versioning, tagging and releasing a library, dependencies between the modules of a published library, and a Gradle plugin that several builds share. Also load when finishing a branch or checking that a build is clean: warnings, deprecations or stack traces in `./gradlew` output, `--rerun-tasks`, a "clean build". Companion to `android` (AGP + daemon-JDK toolchain specifics), `kotlin` (language idioms), and `kmp` (multiplatform source-set structure). For the Android Gradle Plugin toolchain and daemon-JDK setup specifically, load `android`.
 ---
 
 # Gradle Best Practices
@@ -25,6 +25,30 @@ A `grep WARNING`, `head` or `tail` keeps only the headline, and the build looks 
 - Add `--warning-mode all` when checking a build, since by default Gradle folds its deprecations into one summary
   line.
 - `BUILD SUCCESSFUL` with warnings nobody read is not a clean build.
+
+## Finish a branch with a full build that runs every task
+
+Before calling a branch done, run every task for real and read the whole output:
+
+```bash
+./gradlew clean   # on its own: in the same run it can race a Kotlin/Native task writing into build/
+./gradlew build check --rerun-tasks --no-configuration-cache --continue --warning-mode all > build.log 2>&1
+grep -v '^> Task ' build.log | sort | uniq -c | sort -rn   # what is left is what to read
+```
+
+A task that is up to date or comes from the build cache prints nothing: no compiler `w:` lines, no test stderr,
+no plugin warnings. An everyday incremental build can report `BUILD SUCCESSFUL in 1s` over a dozen warnings and
+stack traces that only show when the tasks run again. `clean` alone is not enough while the build cache is on,
+because cached tasks are restored silently; `--rerun-tasks` forces each one to run. A reused configuration cache
+skips configuration, and with it every configuration-time deprecation and Gradle's summary line about them, so
+`--no-configuration-cache` makes the build configure again.
+
+Flag every warning, deprecation and stray stack trace in that output as a **minor issue to fix**, in the report,
+even when the build passed. For each, name the task or file that printed it and what causes it. Fix it at its source
+rather than hiding it: a test that expects stderr output captures and asserts it, a JVM flag goes in the JVM args of
+the process that prints the warning, a deprecation is fixed in the build script that uses the old API. What comes
+from a third-party plugin and cannot be fixed here is listed as such, not dropped. `references/build-noise.md`
+says how to find which process or plugin printed each kind of line, with the fix for each.
 
 ## The golden path
 
