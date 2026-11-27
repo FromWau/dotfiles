@@ -3,10 +3,10 @@
 Which Kotlin Multiplatform targets a project builds and publishes, and how the others stay wired but off. Worked
 example: kern (`build-logic/src/main/kotlin/kern-module.gradle.kts` and `KernTargets.kt`).
 
-## The rule: build only what you can test
+## The rule: build only what you can test and someone uses
 
 Enable a target by default only if its tests run on the machines the project actually has (a developer's Linux box,
-its CI). A target that only compiles is a release nobody has run: its platform code drifts, every new `expect`
+its CI), and someone uses it. A target that only compiles is a release nobody has run: its platform code drifts, every new `expect`
 needs an `actual` written blind, and a consumer is the first to find its bugs. Publishing nothing for a platform is
 better than publishing something untested for it.
 
@@ -18,13 +18,47 @@ On an x86-64 Linux machine that means:
 | Android library (`androidLibrary` / AGP KMP plugin) | yes, as JVM unit tests | on |
 | `linuxX64()` | yes | on |
 | `linuxArm64()` | under qemu-user (see below), but not reliably: qemu imitates threads, signals and memory ordering, exactly where ARM64 differs from x86 | off until real ARM64 hardware or CI |
-| `js { nodejs() }`, `wasmJs { nodejs() }`, `wasmWasi { nodejs() }` | yes, on Node.js; browser test tasks off | on |
+| `js { nodejs() }`, `wasmJs { nodejs() }`, `wasmWasi { nodejs() }` | yes, on Node.js; browser test tasks off | off until a project is for the web |
 | `mingwX64()` | only under wine, which cannot show links, delete semantics, ACLs | off |
 | `macosArm64()`, `iosArm64()`, `iosSimulatorArm64()`, tvOS, watchOS | no, needs a Mac | off |
 | `androidNativeArm64/X64/Arm32/X86()` | no, needs an emulator image per ABI | off |
 
+Web is off for a different reason: its tests do run here, but the owner writes no web applications, so nobody uses
+it and every `expect` would need a web `actual` for no user. Turn it on in the project that is for the web.
+
 The off targets keep their source sets and code. They are not deleted, just not built, tested or published, until a
 project opts in, ideally together with a machine that runs their tests.
+
+## Modules with no platform code: every target
+
+The rule above is about platform code, the `actual`s nobody can run. A module with none, only `commonMain` (a result
+type, string matching, a text helper), gets every target whose *compiler backend* runs its tests here:
+
+- **Kotlin/Native** is one compiler and runtime for every native target, so pure code tested on linuxX64 behaves alike
+  on linuxArm64, mingw, macOS, iOS, tvOS, watchOS and androidNative. The CPU only shows in concurrent code (memory
+  ordering), which a pure module rarely has.
+- **JS and Wasm** do differ (`1.0.toString()` is `"1"` on JS, `Long` is emulated, another regex engine), so they need
+  their own run, which Node.js gives.
+- **JVM** covers the JVM and Android.
+
+So such a module costs nothing per target and lets an iOS app or a web tool use it. Its test dependencies must be
+pure too (a `-test` module over a platform module cannot be wider than that module). kern does it with one helper:
+
+```kotlin
+/** Every target, for a module with no platform code of its own. */
+@OptIn(ExperimentalWasmDsl::class)
+fun KotlinMultiplatformExtension.everyTarget() {
+    linuxArm64(); mingwX64(); macosArm64(); iosArm64(); iosSimulatorArm64()
+    tvosArm64(); tvosSimulatorArm64(); watchosArm64(); watchosSimulatorArm64(); watchosDeviceArm64()
+    androidNativeArm64(); androidNativeX64(); androidNativeArm32(); androidNativeX86()
+    js { browser { testTask { enabled = false } }; nodejs() }
+    wasmJs { browser { testTask { enabled = false } }; nodejs() }
+    wasmWasi { nodejs() }
+}
+```
+
+Declaring a target twice is harmless, so this sits fine beside the convention's opt-in switches. A small split that is
+the same on every target of a backend (kern's result has 30 lines of JVM versus non-JVM) still counts as pure.
 
 ## The table is a ceiling, not a checklist: start from what the library is for
 
@@ -33,19 +67,21 @@ its users' programs run, and drop every target where it cannot do its job, howev
 one of three groups:
 
 - **Supported, on:** the library runs there and its tests run here.
-- **Available, off:** the library would work there, but its tests cannot run here (mingw, Apple). The code and
-  wiring stay, behind the switch.
+- **Available, off:** the library would work there, but its tests cannot run here (mingw, Apple, linuxArm64) or
+  nobody here uses it (web). The code and wiring stay, behind the switch.
 - **Not supported:** the platform has nothing the library needs. No target, no source set and no switch: a switch
   would invite an opt-in into a platform the library makes no sense on.
 
 Worked example, a command-line framework (klap): a CLI needs argv, stdout and a shell, and an Android app has none of
 them. So Android and the androidNative targets are not supported, however testable (a CLI binary run through `adb
-shell` is not a use the library serves). Web is supported: WASI exists to run command-line programs (wasmtime passes
-argv, environment and stdio), and Node.js is where JS CLIs run. The result: jvm, linuxX64, linuxArm64 and web on;
-mingw and Apple available but off; Android none.
+shell` is not a use the library serves). Web would make sense (WASI exists to run command-line programs, and Node.js
+is where JS CLIs run), so it is available, and off like everywhere else until a project needs it; linuxArm64 waits
+for real ARM64 hardware. The result: jvm and linuxX64 on; web, linuxArm64, mingw and Apple available but off;
+Android none.
 
 A target is also only as available as the library's dependencies: a module cannot build linuxArm64 or web until
-every dependency publishes it. Check their published variants (`<artifact>-linuxarm64`, `-wasm-wasi`) before
+every dependency publishes it. Pure dependencies (see above) publish every target, so only platform modules can be
+the gap. Check their published variants (`<artifact>-linuxarm64`, `-wasm-wasi`) before
 promising a target, and file the dependency's gap rather than dropping the target from the plan.
 
 ## Wiring: one switch per group, read in one place
@@ -62,6 +98,7 @@ val optIn = OptInTargets(
     mingw = optedIn("<prefix>.mingwTarget"),
     androidNative = optedIn("<prefix>.androidNativeTargets"),
     linuxArm64 = optedIn("<prefix>.linuxArm64Target"),
+    web = optedIn("<prefix>.webTargets"),
 )
 
 kotlin {
@@ -79,17 +116,26 @@ kotlin {
 
 ```kotlin
 // build-logic/src/main/kotlin/Targets.kt
-class OptInTargets(val apple: Boolean, val mingw: Boolean, val androidNative: Boolean, val linuxArm64: Boolean)
+class OptInTargets(
+    val apple: Boolean,
+    val mingw: Boolean,
+    val androidNative: Boolean,
+    val linuxArm64: Boolean,
+    val web: Boolean,
+)
 
 val KotlinMultiplatformExtension.optInTargets: OptInTargets
     get() = (this as ExtensionAware).extensions.getByType(OptInTargets::class.java)
 
 /** Extra targets for a module that runs everywhere; the off groups only where opted in. */
+@OptIn(ExperimentalWasmDsl::class)
 fun KotlinMultiplatformExtension.allTargets() {
     if (optInTargets.linuxArm64) linuxArm64()
-    js { browser { testTask { enabled = false } }; nodejs() }
-    wasmJs { browser { testTask { enabled = false } }; nodejs() }
-    wasmWasi { nodejs() }
+    if (optInTargets.web) {
+        js { browser { testTask { enabled = false } }; nodejs() }
+        wasmJs { browser { testTask { enabled = false } }; nodejs() }
+        wasmWasi { nodejs() }
+    }
     if (optInTargets.androidNative) {
         androidNativeArm64(); androidNativeX64(); androidNativeArm32(); androidNativeX86()
     }
@@ -129,6 +175,7 @@ fun NamedDomainObjectContainer<KotlinSourceSet>.whenPresent(
 // a module's sourceSets { } block
 whenPresent("appleMain") { dependsOn(posixMain) }
 whenPresent("androidNativeMain") { dependsOn(posixMain) }
+listOf("webMain", "wasmWasiMain").forEach { whenPresent(it) { dependsOn(nonJvmMain) } }
 listOf("mingwMain", "macosMain").forEach { whenPresent(it) { dependsOn(desktopMain) } }
 ```
 
@@ -191,6 +238,8 @@ reads as a passing one.
 
 ## Pitfalls
 
+- **A target's own DSL block creates it.** `js { outputModuleName = ... }` in a module adds the JS target even when
+  the switch is off; wrap it: `if (optInTargets.web) { js { ... } }`.
 - **Web counts as tested** only through the Node.js test tasks (`jsNodeTest`, `wasmJsNodeTest`, `wasmWasiNodeTest`).
   Browser test tasks need a browser installed; turn them off rather than leave them failing or skipped.
 - **Docs drift with the targets.** Generate a module's target list from its compile tasks (`compileKotlin<Target>`,
