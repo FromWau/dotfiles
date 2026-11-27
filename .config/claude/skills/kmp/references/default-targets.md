@@ -79,6 +79,13 @@ is where JS CLIs run), so it is available, and off like everywhere else until a 
 for real ARM64 hardware. The result: jvm and linuxX64 on; web, linuxArm64, mingw and Apple available but off;
 Android none.
 
+A target the library would answer wrongly on is not supported either, even inside an opted-in group. Worked example,
+kern `permissions`: on the desktops an app may use what its user may, so one shared actual answers `Granted.Fully`
+for JVM, Linux, Windows and macOS; iOS asks the user, so that actual would lie there. The module leaves iOS out of the
+Apple group with its own `gradle.properties` switch (`kern.iosTargets=false`, read by the convention where it adds the
+Apple targets), keeping macOS. A per-module switch in the module's `gradle.properties` is the configuration-cache safe
+shape: the convention creates targets while `plugins {}` applies, before the module's build script could set a flag.
+
 A target is also only as available as the library's dependencies: a module cannot build linuxArm64 or web until
 every dependency publishes it. Pure dependencies (see above) publish every target, so only platform modules can be
 the gap. Check their published variants (`<artifact>-linuxarm64`, `-wasm-wasi`) before
