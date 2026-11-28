@@ -57,6 +57,10 @@ fun KotlinMultiplatformExtension.everyTarget() {
 }
 ```
 
+Build every target, but run tests only on the backends listed above: a pure module's linuxArm64 is built and
+published, never tested under qemu (linuxX64's tests are its Kotlin/Native tests), so kern registers its qemu test task
+only where `kern.linuxArm64Target` is opted in.
+
 Declaring a target twice is harmless, so this sits fine beside the convention's opt-in switches. A small split that is
 the same on every target of a backend (kern's result has 30 lines of JVM versus non-JVM) still counts as pure.
 
