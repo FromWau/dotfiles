@@ -88,7 +88,10 @@ kern `permissions`: on the desktops an app may use what its user may, so one sha
 for JVM, Linux, Windows and macOS; iOS asks the user, so that actual would lie there. The module leaves iOS out of the
 Apple group with its own `gradle.properties` switch (`kern.iosTargets=false`, read by the convention where it adds the
 Apple targets), keeping macOS. A per-module switch in the module's `gradle.properties` is the configuration-cache safe
-shape: the convention creates targets while `plugins {}` applies, before the module's build script could set a flag.
+shape: the convention creates targets while `plugins {}` applies, before the module's build script could set a flag. A
+module with no Windows or no Apple code opts out the same way, with `kern.mingwSupported=false` or
+`kern.appleSupported=false`: names of its own, because a module setting the group's switch itself
+(`kern.mingwTarget=false`) is overridden by a `-P` that switches the group on for the whole build.
 
 A target is also only as available as the library's dependencies: a module cannot build linuxArm64 or web until
 every dependency publishes it. Pure dependencies (see above) publish every target, so only platform modules can be
