@@ -67,6 +67,27 @@ training-data recall.
 
 Never use thinking dash `--` or other variants when writing any texts
 
+# Pages, reports and tools: local by default, never an Artifact unless I ask
+
+Build anything viewable - a page, a report, a diagram, a dashboard, a small tool - as a
+**local file in the project** (or the scratchpad when it is throwaway), and tell me the path
+and how to open it. **Do not publish an Artifact to claude.ai unless I ask for one in that
+same message.** "Show me X in the browser", "make me a page", "visualise this" are not
+requests for an Artifact.
+
+The reason is not style. Publishing copies the content to an external service, and what I
+build with you is usually my own data: apartment, finances, contracts, code. That is my call,
+not yours.
+
+**A local page must open by double-click.** Browsers block `fetch` of sibling files over
+`file://`, so a page that loads its data that way is broken locally. Keep the page
+self-contained, or load data with `<script src>`. Never hand me a page that needs me to start
+a web server first.
+
+If an Artifact really is the better fit, say so in one line with the reason and wait for my
+go-ahead. When I do ask for one, the local file stays the source and the Artifact is the
+published copy.
+
 # Fact-checking — two-step
 
 Plan freely on assumptions (fast-path). Verify before the user sees them.
