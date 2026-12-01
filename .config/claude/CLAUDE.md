@@ -134,6 +134,23 @@ private repo, missing versions or changelogs, no stability or compatibility prom
 Tell review agents up front that the project is pre-1.0 in a dev setup, so they
 judge the design instead.
 
+# Desktop testing: on a testing workspace, never mine
+
+Anything you run on my live desktop for testing or tinkering (starting a bar, a lock screen or any window,
+typing with `wtype`, clicking, taking screenshots, recolouring with matugen and looking at the result) happens
+on a workspace of its own, so my workspace, its windows and my typing are never disturbed. Subagents too: put
+this in every brief that may touch the desktop.
+
+1. Note the workspace I am on (`hyprctl activeworkspace -j`).
+2. Switch to an empty named workspace, `name:testing` or one named for the project (`name:kortex-testing`). My
+   Hyprland is Lua-configured: `hyprctl dispatch 'hl.dsp.focus { workspace = "name:kortex-testing" }'`. Use a
+   plain named workspace, not a special one: a special workspace is drawn over the current one, so my windows
+   would still show in screenshots.
+3. Test there. Screenshots go to the scratchpad and are deleted after looking.
+4. Switch back to the noted workspace at the end, also when the test fails or is cut short.
+
+This does not replace asking first: a run that takes focus or drives the pointer still needs my yes.
+
 # Date and time — check the clock first
 
 Before any date/time reasoning, scheduling, or deferral, run `date`
