@@ -16,9 +16,10 @@ post_hook = 'dunstctl reload'
 
 [templates.hyprland]
 input_path = '~/.config/matugen/templates/hyprland-colors.lua'
-# Staged, not written into conf/: that write autoreloads Hyprland, which stutters
-# the awww transition. hypr-wal installs it once the transition has finished.
+# Staged in the cache, then installed by the hook, so every matugen run (hypr-wal's or kortex's theme set)
+# recolours Hyprland. The install autoreloads Hyprland, which can stutter a wallpaper transition still running.
 output_path = '~/.cache/matugen/hyprland-colors.lua'
+post_hook = 'cp ~/.cache/matugen/hyprland-colors.lua ~/.config/hypr/conf/colors.lua'
 
 [templates.ags]
 input_path = '~/.config/matugen/templates/colors.scss'
