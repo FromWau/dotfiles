@@ -76,7 +76,7 @@ local lang_conf = {
     },
     kotlin = {
         lsps = { kotlin_lsp = {} }, -- JetBrains kotlin-lsp; Mason pkg `kotlin-lsp` bundles its own JRE
-        formatters = { ktfmt = {} },
+        formatters = { ktfmt = { prepend_args = { "--kotlinlang-style" } } },
     },
 }
 

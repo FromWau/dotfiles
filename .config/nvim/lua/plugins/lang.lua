@@ -37,7 +37,7 @@ return {
             require("mason").setup {}
             require("mason-lspconfig").setup {
                 ensure_installed = mason_servers,
-                automatic_installation = true,
+                automatic_enable = false,
             }
 
             -- Global capabilities for every server: nvim defaults + blink.cmp extras.
