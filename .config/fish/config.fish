@@ -52,7 +52,7 @@ abbr .. 'cd ..'
 abbr ... 'cd ../..'
 abbr .... 'cd ../../..'
 abbr skf 'ssh-key'
-abbr kit 'kitty --detach'
+abbr kit 'ghostty +new-window --working-directory=$PWD'
 abbr cld 'rm -rf ./*'
 abbr rmdirs 'fd -t d -0 | sort -z -r | xargs -0 rmdir --ignore-fail-on-non-empty'
 
