@@ -279,6 +279,22 @@ _state.update { old ->
 }
 ```
 
+- **One job per lambda, one idea per line.** A lambda that maps *and* filters *and* compares is three
+  steps hiding in one; split it into a chain where each step does one thing (`map`, then `filter`, then
+  `count`). Each line then reads as one sentence of the computation and can be checked on its own. Don't
+  fold a readable chain into one nested lambda to save a line or an intermediate list: the reader has to
+  hold both levels at once. If the intermediate collection really costs something (huge input, hot path),
+  add `asSequence()` instead of merging the steps.
+```kotlin
+// WRONG: count, compare and count again in one nested lambda
+trees.count { tree -> tree.neighbors().count { it in trees } in 2..3 }
+
+// RIGHT: one idea per step
+trees
+    .map { tree -> tree.neighbors().count { it in trees } }   // tree neighbours per tree
+    .count { it in 2..3 }                                      // trees with 2 or 3 of them
+```
+
 ### No Unicode Escapes in Code
 - **Never use unicode escape sequences** (`→`, `▶`, `—`, etc.) in string literals
 - Use plain text for labels: `"Artist"` not `"→ Artist"`
