@@ -47,8 +47,21 @@ training-data recall.
   - Every command that waits or loops gets a hard limit, because its exit condition often never fires and it then
     runs forever until I kill it by hand: `timeout 60 <cmd>` around a test binary, a probe or a pipeline that reads
     until EOF; a deadline or a maximum number of tries in an `until`/`while` loop; never a bare `tail -f` or watcher.
+  - A wait must be able to see its own end. A timeout alone is not enough: a wait whose signal never comes sits idle
+    until the timeout and looks stuck, which happens often. So:
+    - To wait for a subagent or a background task, end the turn. The harness wakes you when it finishes. Never build
+      a Monitor, a polling loop or a `sleep` to watch for it.
+    - Watch only for a marker you write yourself, such as `echo "exit $?"` after the gate. Never watch for a string
+      in a format you have not checked, such as a transcript file or another tool's log line.
+    - Every wait ends on success, on failure and on timeout. Before starting it, check that its condition can be
+      true: no `&& false`, no pattern that the command's real output never prints.
+    - A placeholder call such as `echo waiting` followed by the end of the turn only works when a real notification
+      is coming. If none is, nothing ever wakes you.
   - Kill your own background processes (load loops, watchers, test loops, servers) before reporting, and say so in
-    the report. Put both rules in every brief to a subagent.
+    the report. Put these rules in every brief to a subagent.
+  - Never stop shared daemons: no `./gradlew --stop`, no killing Gradle or Kotlin daemons by pattern. `--stop` stops
+    every daemon of that Gradle version, my own build in the IDE or terminal included. Daemons stop themselves when
+    idle; lower a build's heap instead if memory is tight. Put this in every brief to a subagent that builds.
 
 ## Commits
   - Never add attribution trailers to commit messages: no `Co-Authored-By: Claude …` line and no
@@ -106,6 +119,16 @@ symbol names, OS behavior, "known bug" statements.
 - Code-resolvable (does this symbol exist? what does it do?): `grep` /
   LSP / read the file.
 - Everything else: short `WebSearch` (1–2 queries).
+
+**Official docs first, memory last.** When a design or a fix depends on how a tool, platform or library
+behaves (Gradle, AGP, Kotlin, GitHub Actions, Docker, POSIX, a JDK API), read its official documentation,
+specification or source before deciding, not only before reporting. Recall is a starting guess, and it
+goes stale fastest exactly where vendors change things: prices, runner labels, supported hosts,
+deprecations. Third-party blogs and aggregators come after the official page, and only to fill a gap it
+leaves; when they disagree with it, the official page wins and the disagreement is worth saying.
+Prefer the docs' own examples: when the page shows the DSL block, the YAML step or the call, start from
+that example and adapt it, rather than writing the shape from memory. A copied example cannot invent a
+property name, a flag or a signature; a recalled one can.
 
 If a check confirms the assumption, ship it. If it contradicts or returns
 nothing, rewrite the claim with explicit grounding ("the stack trace

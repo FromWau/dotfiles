@@ -45,6 +45,22 @@ The *philosophy* (type your errors, never leak strings out of data/domain, decid
   enum class PasswordError : Error { TooShort, NoUppercase, NoDigit }
   ```
 - The sealed root keeps `when` exhaustive: adding a failure is a compile error at every site that must handle it.
+- **Do not put strings where a case belongs.** These slip in often and have to be removed by hand afterwards:
+  - no `errorType: String` (or `code`, `kind`) on an error and no override of one, such as kern's `ResultError.errorType`: a string invites `if (e.errorType == "…")` and an `else -> e.errorType` fallback that hides an unhandled case, which defeats the sealed type. Match with an exhaustive `when`.
+  - no free-text reason field (`detail: String`, `message: String`, a decoder's exception message) saying *why* it failed: each reason a caller can tell apart is its own case (`NotJson`, `MissingField(field)`, `ReferenceLoop(path)`). A string that only echoes the caller's input (the path or name they passed) is fine.
+  - no one case lumping several reasons with the reason only in its KDoc: split it under a sealed sub-interface.
+  - no fallback wording derived from the error (`describe = { it.toString() }`): make the wording a required function, so a new case fails to compile where it must be worded.
+  - a wire name for a serialised error (`--json`, an API) comes from `@SerialName` at the edge, not from a property on the error.
+  - no reading the cause out of an exception's message (`e.message?.contains("No such file")`, a `Regex` over it, `split`/`substring` on it): messages are not an API, they change with a JDK, a library version or the locale, and the match fails silently. Tell causes apart by the exception's type (`catch (e: NoSuchFileException)`), a structured field it carries (an errno, a status code, a reason enum), or by checking the input yourself before the call (parse JSON into a `JsonElement` and inspect it instead of reading the decoder's message). If the thrower offers nothing structured, the honest result is one case for "this call failed" that wraps nothing parsed from the text.
+  ```kotlin
+  // WRONG
+  data class Unparseable(val detail: String?) : ThemeError { override val errorType get() = "Theme.Unparseable" }
+  // RIGHT
+  sealed interface NotATheme : ThemeError {
+      data object NotJson : NotATheme
+      data class MissingRole(val mode: ThemeMode, val role: ColorRole) : NotATheme
+  }
+  ```
 - **Respect cancellation in `catch` blocks**: call `currentCoroutineContext().ensureActive()` before returning an error, so a cancelled scope rethrows instead of being swallowed into a `Result.Error`.
 - **Never catch `CancellationException`** — let it propagate. (Mapping a typed error to a user-facing string via `UiText`/`StringResource` is a presentation concern — see `compose`.)
 - **A library catches its own exceptions, and none of its user's.** Catch at the closest point where your library's own code (or a dependency it calls) throws, and turn that into its typed error there. A block the user hands in (an action, a converter, a callback, a renderer) is not wrapped: it reports an expected failure by *returning* the typed error, and a throw is a bug in the user's code that propagates unchanged with its own stack trace. Wrapping user blocks hides bugs behind a message and grows a list of throwables that must escape anyway (`Error`, `TODO()`, cancellation, `InterruptedException`, timeouts). Say so in the lambda parameter's KDoc: "a throw from this block is not caught".
