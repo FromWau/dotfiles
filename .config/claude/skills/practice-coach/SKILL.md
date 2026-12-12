@@ -107,3 +107,8 @@ log carry over. Write absolute dates.
   nested lambda. Don't suggest folding them together.
 - **Claiming things about the language from memory.** The user challenged `eachCount` and `.all {}`
   short-circuiting; check the stdlib or run it before asserting.
+- **Switching framings while the user is stuck.** In Level 7 the help jumped between "groups of 4", a
+  `passes % 4` loop, the step counter and "sum of the skipped offsets" for the same idea, and each switch cost
+  another round. When they're stuck: first show the state table (position and facing after each pass) for
+  their failing input, then explain in the terms of their own code (their variable names, their loop), and
+  keep that one framing until it lands.

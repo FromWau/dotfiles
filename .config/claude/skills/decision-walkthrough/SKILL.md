@@ -19,13 +19,28 @@ description of one.
 
 ## The rules
 
+- **Ask only what needs the user.** A decision is theirs when there are real alternatives with a trade-off, when
+  it changes behaviour or the look visibly, when it changes their own rules, skills or plans, or when a rule's
+  application is genuinely unclear. A finding that breaks an agreed rule and has one obvious fix is not a question:
+  do it, and report it afterwards in a line. Sort a batch into "do" and "ask" before writing a single message or
+  page; a review with fifty findings usually has a handful of real questions. Asking about the obvious spends the
+  user's attention and buries the decisions that matter.
+
 - **One decision per message, then stop and wait.** A batch hides the one item that needed thought, and an
   answer to a batch is ambiguous. Ask the next one only after the answer arrives.
 - **Plain message, not a selection tool.** Don't use AskUserQuestion or any TUI picker for these: the
-  user wants the examples in the message and answers with a letter.
+  user wants the examples in the message and answers with a letter. When the examples are visual (a design, a
+  layout, colours) or several decisions go out at once, put them on a page instead, with the
+  [browser-ask](../browser-ask/SKILL.md) skill: same format, and the answers come back by themselves.
 - **Verify before you present.** Every claim the user would act on (what a tool does, what the code does, a
   version, a count) is checked first: run it safely, grep it, read it. Quote the command and its output in
   the message. If you could not check something, say so in the message, plainly.
+- **Look for a precedent in the codebase first.** Before a question goes out, search the project for the same
+  problem already solved in another module (grep the concept: "U+FFFD", "surrogate", "argv", "Unsupported"; read
+  its docs, its tracker and its tests). When one exists, the existing rule is the recommended option, quoted with
+  its file and line, and the question is only whether this case differs; often it does not, and then it is not a
+  question at all. Asking the owner to re-decide what the code already decided wastes their time and risks two
+  rules for one problem (kern asked how arguments decode bad UTF-8 although terminal's lines had already settled it).
 - **Say when this changes an earlier decision.** If the evidence for this item contradicts something the user
   already accepted, name it ("This changes K21, which you already accepted") and fold the fix into the options.
 - **Record each answer at once**, in the log the work uses (a `decisions.md`, `todo.md`, or the file being

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TITLE</title>
+<link rel="stylesheet" href="../../kit.css">
+<style>
+  /* Neutral dark defaults; set these to the project's own colours where it has some (kit.css reads them too). */
+  :root {
+    --bg: #111216; --card: #1b1c22; --card-hi: #25262e; --line: #34353f;
+    --text: #e6e4ec; --muted: #a9a7b4; --faint: #77768a;
+    --accent: #b9c0ff; --on-accent: #20264f; --accent-soft: #343b70; --on-accent-soft: #dde0ff;
+    --font: "Inter", "Noto Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 40px; }
+  h1 { font-size: 28px; letter-spacing: -0.02em; line-height: 1.15; margin: 0 0 8px; }
+  .intro { color: var(--muted); max-width: 820px; margin: 0 0 8px; }
+
+  section.q { margin-top: 36px; }
+  section.q > h2 { font-size: 20px; letter-spacing: -0.02em; margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; }
+  section.q > h2 .id { color: var(--faint); font-size: 14px; font-weight: 600; }
+  section.q > .context { color: var(--muted); max-width: 820px; margin: 0 0 12px; }
+  .before { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; }
+  .before > .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+
+  .options { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  .options.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .options.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .opt { position: relative; display: block; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; cursor: pointer; transition: border-color .12s, background .12s; }
+  .opt:hover { background: var(--card-hi); }
+  .opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .opt:has(input:checked) { border-color: var(--accent); background: var(--card-hi); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .opt .head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+  .opt .letter { min-width: 26px; height: 26px; border-radius: 8px; display: inline-grid; place-items: center; font-weight: 700;
+    background: var(--card-hi); color: var(--muted); border: 1px solid var(--line); }
+  .opt:has(input:checked) .letter { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .opt .title { font-weight: 600; }
+  .opt .rec { font-size: 11px; font-weight: 600; color: var(--on-accent-soft); background: var(--accent-soft); border-radius: 6px; padding: 1px 7px; }
+  .opt .why { color: var(--muted); margin: 0 0 8px; }
+  .opt .example { margin-top: 8px; }
+  pre { margin: 0; background: #0c0d11; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+    font: 12.5px/1.5 var(--mono); color: var(--text); }
+  pre .c { color: var(--faint); }
+
+  .note { margin-top: 10px; }
+  textarea { width: 100%; min-height: 44px; resize: vertical; background: var(--card); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 12px; font: inherit; }
+  textarea:focus { outline: none; border-color: var(--accent); }
+  textarea::placeholder { color: var(--faint); }
+
+  /* A mockup: draw it inside .stage at its real size; the kit fits it to the page or shows it 1:1. */
+  .demo { width: 100%; height: 100%; display: grid; place-items: center; color: var(--muted);
+    background: linear-gradient(160deg, #23234a, #3a1f5c 50%, #12223f); }
+  .demo .box { width: 360px; height: var(--box-h, 120px); border-radius: var(--box-r, 16px); background: rgba(255,255,255,.1);
+    display: grid; place-items: center; }
+</style>
+</head>
+<body>
+<!-- The talk's rounds (SKILL.md, "Rounds"). The kit puts the dropdown into the top bar. -->
+<div id="rounds-nav"></div>
+<script src="../../talk.js"></script>
+<script src="../../rounds.js"></script>
+<script src="../../rounds-nav.js"></script>
+
+<main>
+  <h1>TITLE</h1>
+  <p class="intro">INTRO: one or two sentences on what is being decided and what the examples show.</p>
+
+  <!-- A question with code options. data-id is how the answer names it: keep the ids the chat and todo.md use. -->
+  <section class="q" data-id="Q1">
+    <h2><span class="id">Q1</span><span>Question in a few words</span></h2>
+    <p class="context">Context only if needed.</p>
+    <div class="before"><div class="label">Before</div><pre>today's state</pre></div>
+    <div class="options cols-2">
+      <label class="opt"><input type="radio" name="Q1" value="A">
+        <div class="head"><span class="letter">A</span><span class="title">Option title</span><span class="rec">Recommended</span></div>
+        <p class="why">What it does and its consequence, one line.</p>
+        <div class="example"><pre>the result, in full</pre></div>
+      </label>
+      <label class="opt"><input type="radio" name="Q1" value="B">
+        <div class="head"><span class="letter">B</span><span class="title">Option title</span></div>
+        <p class="why">What it does and its consequence, one line.</p>
+        <div class="example"><pre>the result, in full</pre></div>
+      </label>
+    </div>
+    <div class="note"><textarea data-note="Q1" placeholder="Something else, or a note on your pick (optional)"></textarea></div>
+  </section>
+
+  <!-- A mockup with live tweaks: the stage is pinnable; each tweak's value comes back in the answer. -->
+  <section class="q" data-id="Q2">
+    <h2><span class="id">Q2</span><span>A visual question</span></h2>
+    <div class="tweaks">
+      <label>Height <input type="range" id="t-h" min="60" max="220" value="120" data-tweak="box-height" data-var="--box-h" data-unit="px"><output for="t-h"></output></label>
+      <label>Corners <input type="range" id="t-r" min="0" max="40" value="16" data-tweak="box-radius" data-var="--box-r" data-unit="px"><output for="t-r"></output></label>
+    </div>
+    <div class="stage" data-w="1200" data-h="400" data-name="Q2"><div class="demo"><div class="box">mockup</div></div></div>
+    <div class="options cols-2" style="margin-top:12px">
+      <label class="opt"><input type="radio" name="Q2" value="A"><div class="head"><span class="letter">A</span><span class="title">Like this</span></div></label>
+      <label class="opt"><input type="radio" name="Q2" value="B"><div class="head"><span class="letter">B</span><span class="title">Not like this</span></div></label>
+    </div>
+    <div class="note"><textarea data-note="Q2" placeholder="Something else, or a note on your pick (optional)"></textarea></div>
+  </section>
+
+  <section class="q" data-id="page">
+    <h2><span>Anything else</span></h2>
+    <div class="note"><textarea data-note="page" placeholder="A comment on the whole page (optional)"></textarea></div>
+  </section>
+</main>
+
+<script src="../../kit.js"></script>
+</body>
+</html>

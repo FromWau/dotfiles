@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>browser-ask</title>
+<!-- The talk's one URL: opens the newest round. Copied into the talk folder unchanged. -->
+<script src="talk.js"></script>
+<script src="rounds.js"></script>
+<script>
+  if (window.ASK_TALK) document.title = window.ASK_TALK.title;
+  const newest = (window.ROUNDS || []).at(-1);
+  if (newest) location.replace(newest.path.replace(/^\/|\/$/g, '') + '/index.html');
+  else if (location.protocol.startsWith('http')) {
+    let seen = null;
+    setInterval(async () => {
+      const v = (await (await fetch('/version')).json()).page;
+      if (seen !== null && v !== seen) location.reload();
+      seen = v;
+    }, 1500);
+  }
+</script>
+</head>
+<body style="background:#111216;color:#e6e4ec;font:14px system-ui,sans-serif;padding:24px">No round in rounds.js yet.</body>
+</html>

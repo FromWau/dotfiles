@@ -15,9 +15,27 @@ Choosing the right state API:
 
 ## UI State Modeling
 
-Immutability:
-- All `data class` types used in Compose UI state must be `@Immutable`, directly or through a supertype (see below)
-- All `List` types in UI state must be `ImmutableList` (from `kotlinx.collections.immutable`)
+Immutability, the rule for every `XState` (the value a ViewModel's `StateFlow` or a provider's `State<XState>` carries):
+- `XState` is annotated `@Immutable`, directly or through a supertype (see below)
+- every field is a primitive or `String`, an immutable collection (`ImmutableList`, `ImmutableMap`, `ImmutableSet` from `kotlinx.collections.immutable`), or a type that is itself `@Immutable` (a nested state class, a sealed sub-state)
+- `val`s only: the annotation is a promise the compiler does not check
+
+```kotlin
+@Immutable
+data class WorkspacesState(
+    val list: ImmutableList<Workspace> = persistentListOf(),
+    val focused: Int = 0,
+)
+
+@Immutable
+data class Workspace(val id: Int, val name: String, val windows: Int)
+```
+
+What the marker buys now that **strong skipping** is on by default (Kotlin 2.0.20 and later; developer.android.com, "Strong skipping mode"):
+- Every restartable composable is skippable, stable parameters or not. An **unstable** parameter is compared by instance (`===`), a **stable** one by `equals`. So a missing marker no longer means "never skips"; it means "skips only when the caller passes the same instance". A state class rebuilt with equal values on every emission then recomposes everything below it, which `@Immutable` prevents.
+- Lambdas in a composable are remembered automatically, keyed on their captures, so a recreated lambda no longer forces a recomposition by itself.
+- A class with `val`s of stable types in a module built with the Compose compiler is inferred stable already. A type from a module **without** the Compose compiler (a plain Kotlin library's `Result`, `java.time.Instant`) stays unstable unless listed in a stability configuration file (`composeCompiler { stabilityConfigurationFiles.add(…) }`; the singular `stabilityConfigurationFile` is deprecated in the Kotlin 2.4 Gradle plugin) or wrapped in a UI-side `@Immutable` class.
+- The cost, and why the rule still holds: a stable state is compared with `equals`, so a *new* `ImmutableList` instance with equal content is compared element by element, where an unstable plain `List` would compare by reference (developer.android.com, "Fix stability issues", advises caution here). Both a data class's and a list's `equals` start with `this === other`, so keeping the **same instance across emissions when nothing changed** makes the comparison free: build a list once in the provider or ViewModel and reuse it, never rebuild it per emission or per frame, and above all not a large list behind a lazy layout (map it with `remember(source) { ... }`). (Decided by the user 2026-12-13: the rule stays, with this note.)
 
 `@Immutable`/`@Stable` is inherited through supertypes, so annotate the sealed root once, not every leaf:
 - The compiler's `stabilityOf` checks `hasStableMarkedDescendant()` (walks `superTypes`) *before* its "interface → Unknown" fallback. So a nested sealed sub-interface and every leaf under an annotated root count as stable — including a composable parameter typed as the sub-interface (`state: ScreenState.Loaded`) or a single leaf.
@@ -88,6 +106,13 @@ focusManager.clearFocus()
 9. **Defer permission requests** — only request permissions at the moment they are needed (e.g. microphone when recording starts, not on app launch)
 10. **Process death restoration** — use `SavedStateHandle` in ViewModels for screens where users invest significant input time before saving
 
+Rule 1's 48 dp is for touch. On a desktop or pointer UI (a bar, a launcher, a desktop window) a pointer hits small
+targets fine; what it needs instead is to show what it would hit and what has focus:
+- **hover:** every clickable shows a hover state (`Modifier.hoverable` + `collectIsHoveredAsState()`, or a colours class with `containerColor(hovered, …)`), and a pointer icon where the platform has one (`Modifier.pointerHoverIcon(PointerIcon.Hand)`);
+- **focus:** everything reachable by keyboard shows a visible focus indication (`collectIsFocusedAsState()`), since keyboard users have no other cue;
+- secondary click and scroll are real inputs there (a context menu, scrolling a volume); offer them where a touch UI would use long press or a slider.
+A UI that runs on both keeps the 48 dp minimum for touch.
+
 ## Pagination
 
 **Manual pagination over Jetpack Paging library** for single data sources (API or DB, not both):
@@ -107,7 +132,7 @@ LaunchedEffect(products) {
     snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
         .distinctUntilChanged()
         .collect { lastIndex ->
-            if (lastIndex == state.products.lastIndex) viewModel.loadNextItems()
+            if (lastIndex == state.products.lastIndex) onAction(ProductsAction.LoadMore)   // the ViewModel calls loadNextItems()
         }
 }
 ```
@@ -168,11 +193,31 @@ Exception: acceptable if the child uses 80-90%+ of the state fields.
 ### Recomposition notes
 
 - Only **structural changes** (UI tree changes) require recomposition — layout/draw changes don't have to
-- Lambdas are compared by **reference**, not value — a recreated lambda triggers recomposition even if its body is identical
+- Lambdas are compared by **reference**, not value. Strong skipping remembers every lambda in a composable keyed on its captures, so a lambda is only new when a capture changed (an unstable capture by instance, a stable one by `equals`)
 - Use `rememberUpdatedState(value)` to freeze a lambda reference while keeping its return value current (prevents recomposition caused by frequently-changing captured values)
 - Remember stable values (e.g. IDs) without keys — `val id = remember { person.id }` — so lambdas that capture them aren't recreated on every recomposition
 - For lists where individual items change independently, use `mutableStateListOf<T>()` in the ViewModel instead of a `List<T>` in the state class — Compose can then track each item separately and skip unaffected items
 - **Don't premature-optimize recompositions** — only investigate if you have measurable UI jank. Use Layout Inspector's skip counts (gray numbers) to diagnose
+
+### Draw lambdas are pure
+
+A draw block (`Canvas`, `drawBehind`, `drawWithCache`'s `onDrawBehind`) reads state and draws; it never advances
+or mutates a remembered object (`flakes.advance(dt)` inside `Canvas { }`). Draw runs whenever its layer is
+invalidated, not once per frame tick: a resize, another state read in the block, or a parent that redraws without
+a layer of its own runs it again, and a preview or screenshot test runs it with no frame clock at all. A
+simulation stepped there then double-steps or stalls. Step it in a frame loop and let draw read the result:
+
+```kotlin
+var scene by remember { mutableStateOf(Scene.initial()) }
+LaunchedEffect(Unit) {
+    var last = withFrameNanos { it }
+    while (true) withFrameNanos { now -> scene = scene.advance((now - last) / 1e9f); last = now }
+}
+Canvas(modifier) { drawScene(scene) }                  // reads, never writes
+```
+
+A pure function of time (`drift.at(timeSeconds)`) drawn from a frame-time state works too; keep any smoothing
+state (a wind change that should turn, not jump) in the stepped model, not in the draw block.
 
 ### 5. Main Safety — `withContext(Dispatchers.IO)` for Blocking Calls
 
@@ -193,9 +238,9 @@ suspend fun loadUserData(): UserData = withContext(Dispatchers.IO) {
 
 ## Stateful vs Stateless Composables
 
-**Default: always stateless.** ViewModel handles all state — even form input. This makes all UI mockable, testable, and previewable.
+**Default: always stateless.** The View layer (a ViewModel, or a View with a provider; see SKILL.md) owns all app state, even form input. Stateless means no service and no app state, not no local state: plain UI state nobody outside reads (below) stays in the composable. This makes all UI mockable, testable, and previewable.
 
-- **Stateless**: receives state as parameters, exposes lambdas for changes. State lives in ViewModel. Full control over when/how state updates. Business logic testable with unit tests
+- **Stateless**: receives state as parameters, exposes lambdas for changes. State lives in the View layer. Full control over when/how state updates. Business logic testable with unit tests
 - **Stateful**: composable manages its own `remember { mutableStateOf(...) }` internally. Self-contained but state can't be controlled or reset from outside — only testable with expensive UI tests
 
 Only use stateful composables for purely internal UI behavior that will never need external control:
@@ -204,10 +249,143 @@ Only use stateful composables for purely internal UI behavior that will never ne
 - Drag state tightly bound to the UI
 
 Never use stateful for:
-- Text field content — ViewModel must own it so it can validate, reset, or pre-fill
-- Any state a ViewModel might need to read or mutate
+- Text field content the owner must validate, reset or pre-fill (but see the secret exception below)
+- Any state a ViewModel or provider might need to read or mutate
 
 If you do use local `remember`: use `rememberSaveable` for anything that should survive config changes (rotation, theme switch)
+
+### Text fields: `TextFieldState`
+
+The state-based fields (`TextField(state = …)`, `BasicTextField(state = …)`) keep text and selection in a
+`TextFieldState`, a snapshot-backed holder with no UI dependency; the value-based `BasicTextField(value, onValueChange)`
+is deprecated from Compose 1.13. The docs say it "is designed to be hoisted wherever it fits in your architecture"
+and encourage holding it in the ViewModel. So the owner holds the `TextFieldState` object itself, not a `String`
+copied into `XState` and back: a round trip of the text through asynchronous state can drop or reorder typed
+characters. The owner reads or watches it with `snapshotFlow { state.text }` and edits it with `edit { }`,
+`setTextAndPlaceCursorAtEnd(…)` or `clearText()`.
+
+**Exception, a secret:** a password, PIN or passphrase stays local in the composable and never enters any state
+class, ViewModel or log. Use `SecureTextField` / `BasicSecureTextField` (input hidden, cut and copy disabled) over a
+`remember { TextFieldState() }`, not `rememberTextFieldState()`: the latter is `rememberSaveable`, which writes the
+text into saved instance state. Hand the secret over only on submit (as a `CharArray` the receiver wipes, where the
+API allows), then `clearText()`. Say so in a one-line comment at the field, since it is a deliberate break from
+"the owner holds the field".
+
+### The View / UI line, case by case
+
+The names below (`rememberFocusGrab`, `rememberClock`, `Hyprland`) are illustrative shapes, not a library's API.
+
+**The View opens the surface and sets the theme; the UI paints.** Opening a surface and providing the theme
+decide where and in what look, not what is drawn, so a test of the UI never needs them. A scrim, a background,
+a `pointerInput` that dismisses on an outside click, a chip: all painting, all in the UI, all visible to a test.
+
+```kotlin
+@Composable
+fun LauncherView(runner: Runner, host: SurfaceHost) {
+    val state by rememberLauncher(runner)
+    host.Surface(layer = Layer.Overlay) {                     // View: opens the surface
+        AppTheme {                                            // View: sets the theme
+            Launcher(state, onAction = runner::handle)        // UI: scrim, background, pointer input, chips
+        }
+    }
+}
+```
+
+**Capabilities read in the UI; acquisitions held by the View.** Compose ships some platform capabilities as
+CompositionLocals so UI can use them directly: `LocalClipboard` (suspend `setClipEntry`; `LocalClipboardManager`
+is deprecated in its favour) and `LocalUriHandler`. They have no lifetime, so the UI may read them. An
+acquisition that is held and must be released (a focus grab, an idle or shortcut inhibitor) belongs to the
+View: its lifetime then follows the View's, a UI that recomposes or leaves never leaks or doubles it, and the UI
+sees only its effect, as a plain value or an action.
+
+```kotlin
+@Composable
+fun LinkRow(url: String) {                                     // UI
+    val uriHandler = LocalUriHandler.current
+    TextButton(onClick = { uriHandler.openUri(url) }) { Text(url) }
+}
+
+@Composable
+fun MenuView(menu: MenuService, grabs: FocusGrabs) {           // View
+    val state by rememberMenu(menu)
+    val grab by rememberFocusGrab(grabs)                       // acquired here, released when the View leaves
+    Menu(state, hasKeyboard = grab.active, onAction = menu::handle)   // the UI gets a Boolean, not the grab
+}
+```
+
+**Image loaders count as UI.** A loader by name, path or URL (Coil's `AsyncImage`, an `Icon(name)` that loads
+through a cache) is a rendering detail with its own cache and placeholder. The state carries the name, path or
+URL; the UI hands it to the loader. A test swaps the loader (or sees the placeholder), not the state.
+
+```kotlin
+AsyncImage(model = state.coverUrl, contentDescription = state.title)
+```
+
+**The theme is read once at the root.** One theme source and one file watch at the root of the app, handed to
+`MaterialTheme`, inherited by every child and every surface opened below (see "Separate compositions"). A
+helper per call site would start a read or watch each time, and two children could show two themes during a
+change.
+
+```kotlin
+@Composable
+fun App(themes: ThemeService) {
+    val theme by rememberTheme(themes)                         // the one source
+    AppTheme(theme) { BarView(...) }                           // everything below inherits
+}
+// Not: Text(color = rememberThemeColor("accent")) in each chip.
+```
+
+**A ticking clock is a source.** Wall-clock time changes on its own, like a service, so it comes in through
+state from a provider in the View. The UI then renders any time a test or preview passes, and one clock serves
+every child. A frame clock for animation (`withFrameNanos`, "Draw lambdas are pure") is not this: it times
+motion, not what is shown.
+
+```kotlin
+@Composable
+fun ClockView() {
+    val now by rememberClock(tick = 1.seconds)                 // the source
+    ClockFace(now)                                             // tests pass a fixed Instant
+}
+// Not inside ClockFace: produceState(Clock.System.now()) { while (true) { delay(1.seconds); value = Clock.System.now() } }
+```
+
+**A `Flow` of one-shot events is a fine UI parameter for animation.** A click ripple or a pulse per arriving
+notification is an event, not state: it has no current value, and forcing it into state needs a counter or a
+"consumed" flag. The UI collects it to animate. Keep the same `Flow` instance across recompositions (the View
+remembers it): a new instance restarts the `LaunchedEffect`. Events the app must act on (navigation, a snackbar)
+are not this; they stay with the View or ViewModel (`mvi`'s events).
+
+```kotlin
+@Composable
+fun Workspaces(state: WorkspacesState, clicks: Flow<Click>, onAction: (WorkspacesAction) -> Unit, modifier: Modifier = Modifier) {
+    val ripples = remember { mutableStateListOf<Ripple>() }
+    LaunchedEffect(clicks) { clicks.collect { ripples += Ripple(it.position) } }
+    ...
+}
+```
+
+**Library providers return snapshots plus an action API.** A live handle with methods (`workspace.activate()`)
+in the UI's hands lets the UI call the service past `onAction`, cannot be `@Immutable` (the object behind it
+changes), and needs the real service in a test. A snapshot is a value: comparable, skippable, built by hand in
+a preview. The View calls the action API.
+
+```kotlin
+@Immutable
+data class Workspace(val id: Int, val name: String, val windows: Int)        // a snapshot, no methods
+
+interface Hyprland {
+    val workspaces: StateFlow<ImmutableList<Workspace>>
+    fun focusWorkspace(id: Int)                                               // the action API, called by the View
+}
+```
+
+**Plain local UI state stays in the UI.** A menu toggle or an expanded section is nobody else's business;
+hoisting it to the View adds an action and a state field for nothing. Hoist it once something outside must
+read or reset it (the app closes the menu); use `rememberSaveable` if it should survive a configuration change.
+
+```kotlin
+var expanded by remember { mutableStateOf(false) }
+```
 
 ## Previews — the standard file shape
 
@@ -260,6 +438,17 @@ private fun PinAuthPreviews_PinInputShown() = Preview(state(inputVisible = true)
 - Multipreview annotations (`@HandheldPreviews`, `@TabActive5ProPreview`) go on every variant so each renders on every device class.
 - Don't wrap sample states in `remember { … }`: a static preview composes once, and an interactive recomposition just rebuilds an equal `data class` value.
 - `@PreviewParameter` providers are not the standard: their values show up as `<param> 0`, `<param> 1` instead of a readable name, and the provider class can't be private. Use named functions.
+
+### When previews do not apply
+
+The file shape above is for projects that preview. Whether a project does is its own decision, made once and
+written down (a line in the project's CLAUDE.md or contributing notes), so a review does not flag every screen:
+- **Library components** may ship previews in the library's own sources (private, so not API) or a sample module;
+  a library has no screen to preview them in otherwise.
+- **UI that needs a live host** (a compositor, a layer-shell surface, a real window manager, native input) cannot
+  render in the IDE preview. Its stateless parts can still be previewed with a fake state; the host-bound root
+  cannot. Example: kortex decided on no previews for its desktop UI at all, and checks it in live runs
+  instead.
 
 ## Adaptive Sizing — the Size-object Pattern
 
@@ -438,6 +627,75 @@ When a rendered color disagrees with the one in the source, sample the pixels ra
 re-reading the call site: a probe strip of the same role painted by `Modifier.background`,
 by a plain `Surface`, and by a `Surface(tonalElevation = 6.dp)` separates a theme bug from
 an anti-aliased pixel in one render.
+
+### Separate compositions: popups, menus, windows, surfaces
+
+Composition locals, the theme included, flow down one composition. A surface composed in a composition of its
+own starts from the locals' defaults: M3's baseline scheme, type and shapes, and `LocalContentColor`'s default
+`Color.Black`.
+
+**The rule is "inherit".** A popup, menu or window opened from some code takes that code's locals. Compose's
+own do (Compose Multiplatform 1.12 sources): `Popup`'s scene layer and desktop `Window` take the opener's
+`currentCompositionLocalContext`, `MenuBar` and `Tray` compose as children of `rememberCompositionContext()`. A host that
+composes its surfaces in scenes of their own (a layer-shell bar, an overlay, a lock screen) captures the opener's
+locals and provides them inside, then lets the surface's own environment win:
+
+```kotlin
+@Composable
+fun OpenSurface(...) {
+    val opener = currentCompositionLocalContext           // read at the call site
+    host.compose(surface) {
+        CompositionLocalProvider(opener) {
+            CompositionLocalProvider(LocalDensity provides surface.density) {   // the surface's own size and density win
+                content()
+            }
+        }
+    }
+}
+```
+
+**A boundary is the exception, and the host documents it** (a surface started with no opener, a separate
+process, a window that must not follow the caller). Its root then provides the whole look again:
+- the full theme, through one theme composable or with `colorScheme`, `typography` and `shapes` read *before*
+  the boundary and passed in. `MaterialTheme(colorScheme = colors)` alone leaves type and shapes at the M3
+  baseline there, because its defaults read the (empty) enclosing theme;
+- a `Surface` (or `CompositionLocalProvider(LocalContentColor provides …)`) at the root: `MaterialTheme`
+  provides the scheme, type, shapes, indication and text-selection colours but **no `LocalContentColor`**, so a
+  bare `Text` there draws black on any background.
+
+### When no Material role fits
+
+"Name a role, never a value" still holds; when Material has no role, give the value a name in the narrowest
+place that owns it, never a literal in a body:
+
+| Need | Where it goes |
+|---|---|
+| Tabular figures everywhere (a bar of numbers) | in the theme's own roles: build the app's `Typography` with `fontFeatureSettings = "tnum"` |
+| One component's special style (monospace output, a code block) | its `XDefaults`: `textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)` |
+| Colours with no role (terminal ANSI colours) | the component's colours class (`ansiColors`), defaulted in `XDefaults` |
+| A style several components share (code typography) | an app-level extension: a `CompositionLocal` provided by the app theme, read as `MaterialTheme.codeTypography` |
+| A one-off tweak of a role | `MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)` at the call site is fine |
+
+**Content on a scrim.** M3 has `colorScheme.scrim` (dim with it, never `Color.Black`) but no `onScrim`. A scrim
+is dark in every scheme, so the colour on it is a contrast decision, not a palette one: a named constant beside
+the scrim with a one-line why, or a nested `MaterialTheme(colorScheme = colorScheme.copy(onSurface = …))`
+around the content when it should come from the scheme.
+
+```kotlin
+// The scrim is dark in light and dark schemes alike, so content on it is always light.
+private val OnScrim = Color.White
+```
+
+**Drawn art is not UI chrome.** The literal-colour rule is for chrome: containers, text, icons, borders. In a
+drawn picture (a procedural scene, a wallpaper, a weather sky) the colours are the content: they go in named
+constants or a palette class beside the drawing, not in the `ColorScheme`. Where the picture should follow
+the theme, it reads scheme roles; type sized to the picture (`(heightPx * 0.04f).toSp()` for map lettering)
+is fine in the same way.
+
+**An app with no type or shape design of its own** may keep M3's default `Typography()` and `Shapes()`; that is
+a design, not a gap. Colours are different: an app without its own palette (a crash window, a fallback when the
+user's theme cannot be read) uses an explicit fallback theme of the app's, every role set, not
+`darkColorScheme()` untouched, which paints M3's tinted baseline, purple included.
 
 ### The smell
 

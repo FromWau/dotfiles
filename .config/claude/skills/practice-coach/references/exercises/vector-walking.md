@@ -18,8 +18,9 @@ coordinates written out by hand: every position comes from `pos + dir`, a turn, 
 | 3b | spiral, every step checked | **open** (short) |
 | 4 | 8 neighbours | done |
 | 5 | right isosceles triangles | done, after a fix for tilted legs |
-| 6 | squares at any rotation | **open** |
-| 7 | repeating program, huge N | **open** |
+| 6 | squares at any rotation | done |
+| 7 | repeating program, huge N | done |
+| 8 | repeating program with walls, find the cycle | **open** |
 
 Progress and times live in the project memory, this table is only what exists.
 
@@ -158,6 +159,66 @@ R      7  (-7, 1)  right     → distance 8
 | `F2 R F1 L F3` | 7 | 8 |
 | `F2 R F1 L F3` | 12 | 14 |
 | `F2 R F1 L F3` | 1_000_000_007 | ? |
+| `F2 R F1 L F3` | 5_000_000_003 | ? (doesn't fit in an `Int`) |
 | `F1 R F2` | 6 | 4 |
+| `F1 R F2` | 7 | 5 |
 | `F1 R F2` | 12 | ? |
 | `F1 R F2` | 1_000_000_001 | ? (one pass turns you; what happens after 4 passes?) |
+
+## Level 8: repeating program with walls, find the cycle
+Same robot and tokens as Level 7, on this grid. **Each program starts fresh** at `S` facing up. A step into `#`
+or off the grid doesn't happen: you stay put, and the remaining steps of that command are still tried (as in
+Level 2). The program repeats forever; N counts tokens. **Answer:** Manhattan distance from `S` after N tokens.
+
+```
+.......#.
+..#......
+.........
+#....#...
+...S.....
+........#
+..#......
+```
+
+Because walls block steps, the turn trick from Level 7 no longer works: how a pass moves depends on where it
+starts. Find the repeat instead. A **pass state** is (position, facing) at the start of a pass. The robot is
+deterministic, so once a pass state repeats, everything after it repeats. Report for each program: the pass
+where the **cycle starts** (the first pass whose state comes back), and the **cycle length** in passes.
+
+Worked example, `F3 R F1`. Token by token for the first pass (position relative to `S`):
+
+```
+token  pos       facing
+start  (0, 0)    up
+F3     (-3, 0)   up
+R      (-3, 0)   right
+F1     (-3, 1)   right     ← end of pass 1
+```
+
+Only the state at the end of a pass counts for the cycle. One line per pass:
+
+```
+pass  pos       facing
+0     (0, 0)    up        ← state first seen at pass 0
+1     (-3, 1)   right
+2     (-2, 4)   down
+3     (1, 3)    left
+4     (0, 0)    up        ← same as pass 0: cycle starts at 0, length 4
+```
+
+| Program | Cycle starts at pass | Cycle length |
+|---|---|---|
+| `F3 R F1` | 0 | 4 |
+| `F2 R F5 R F1 L` | ? | ? |
+| `F5 R F2 L F1 R` | ? | ? |
+
+| Program | N | Answer |
+|---|---|---|
+| `F3 R F1` | 10 | 1 |
+| `F3 R F1` | 1_000_000_000_000 | 7 |
+| `F2 R F5 R F1 L` | 10 | 5 |
+| `F2 R F5 R F1 L` | 25 | 5 |
+| `F2 R F5 R F1 L` | 1_000_000_000_000 | ? |
+| `F5 R F2 L F1 R` | 100 | 4 |
+| `F5 R F2 L F1 R` | 123_456_789_012 | ? |
+| `F5 R F2 L F1 R` | 1_000_000_000_000 | ? |

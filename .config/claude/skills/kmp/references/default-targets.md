@@ -24,7 +24,9 @@ On an x86-64 Linux machine that means:
 | `androidNativeArm64/X64/Arm32/X86()` | no, needs an emulator image per ABI | off |
 
 Web is off for a different reason: its tests do run here, but the owner writes no web applications, so nobody uses
-it and every `expect` would need a web `actual` for no user. Turn it on in the project that is for the web.
+it and every `expect` would need a web `actual` for no user. Turn it on in the project that is for the web. "Web"
+here is not only the browser: Node.js runs JS command-line tools and WASI exists for command-line programs, so a CLI
+library is for the web too and takes JS, wasmJs and wasmWasi on Node.js, without the browser.
 
 The off targets keep their source sets and code. They are not deleted, just not built, tested or published, until a
 project opts in, ideally together with a machine that runs their tests.
@@ -78,10 +80,11 @@ one of three groups:
 
 Worked example, a command-line framework (klap): a CLI needs argv, stdout and a shell, and an Android app has none of
 them. So Android and the androidNative targets are not supported, however testable (a CLI binary run through `adb
-shell` is not a use the library serves). Web would make sense (WASI exists to run command-line programs, and Node.js
-is where JS CLIs run), so it is available, and off like everywhere else until a project needs it; linuxArm64 waits
-for real ARM64 hardware. The result: jvm and linuxX64 on; web, linuxArm64, mingw and Apple available but off;
-Android none.
+shell` is not a use the library serves). Web is supported on Node.js (WASI exists to run command-line programs, and
+Node.js is where JS CLIs run; Clikt ships the same three), so JS, wasmJs and wasmWasi are on with `nodejs()` and no
+browser, once every dependency publishes them; linuxArm64 waits for real ARM64 hardware. The result: jvm, linuxX64
+and web on Node.js on; linuxArm64, mingw and Apple available but off; Android and the browser none. A module whose
+dependency has no web code yet (klap-io on kern `fs`) stays off web until it does.
 
 A target the library would answer wrongly on is not supported either, even inside an opted-in group. Worked example,
 kern `permissions`: on the desktops an app may use what its user may, so one shared actual answers `Granted.Fully`
