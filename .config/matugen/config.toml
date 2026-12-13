@@ -78,3 +78,7 @@ output_path = '~/.config/walker/themes/matugen/colors.css'
 input_path = '~/.config/matugen/templates/cursor-theme.sh'
 output_path = '~/.cache/matugen/cursor-theme.sh'
 post_hook = 'bash ~/.cache/matugen/cursor-theme.sh'
+
+[templates.greeter]
+input_path = '~/.config/matugen/templates/colors.json'
+output_path = '/var/lib/kortex-greeter-theme/colors.json'
