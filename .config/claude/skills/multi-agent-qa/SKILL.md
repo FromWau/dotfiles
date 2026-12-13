@@ -106,6 +106,8 @@ to use, because you know how it works inside. For a library, framework, or any A
 this complementary lens: reviewers who never read the implementation build something real with it and
 report the consumer's experience. This surfaces the friction the author is blind to. White-box finds
 "this is wrong"; black-box finds "this is hard to use" and "this should be shaped differently".
+For a single stranger's first impression of whether a repo is worth adopting at all, without building
+anything, use the `outsider-review` skill instead.
 
 For a rated, repeated version of this pass (tiers F to S, docs-only reviewers, a user step-through and re-QA
 rounds until high A or S), use the **tier-qa-loop** skill.
