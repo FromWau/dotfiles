@@ -83,8 +83,8 @@ Never use thinking dash `--` or other variants when writing any texts
 # Pages, reports and tools: local by default, never an Artifact unless I ask
 
 Build anything viewable - a page, a report, a diagram, a dashboard, a small tool - as a
-**local file in the project** (or the scratchpad when it is throwaway), and tell me the path
-and how to open it. **Do not publish an Artifact to claude.ai unless I ask for one in that
+**local file in the project** (or the scratchpad when it is throwaway), and open it for me.
+**Do not publish an Artifact to claude.ai unless I ask for one in that
 same message.** "Show me X in the browser", "make me a page", "visualise this" are not
 requests for an Artifact.
 
@@ -92,10 +92,12 @@ The reason is not style. Publishing copies the content to an external service, a
 build with you is usually my own data: apartment, finances, contracts, code. That is my call,
 not yours.
 
-**A local page must open by double-click.** Browsers block `fetch` of sibling files over
-`file://`, so a page that loads its data that way is broken locally. Keep the page
-self-contained, or load data with `<script src>`. Never hand me a page that needs me to start
-a web server first.
+**Open it yourself.** A path printed in Claude Code cannot be double-clicked open, so run
+`xdg-open <file or URL>` and print one line, `opening <file or URL>`, so I can reopen it if I
+close the tab by mistake. A page opened as a file must work from `file://`: browsers block
+`fetch` of sibling files there, so keep it self-contained or load data with `<script src>`.
+Never hand me a page that needs me to start a web server: when a page needs one (to send my
+answers back), the `browser-ask` skill starts and stops it.
 
 If an Artifact really is the better fit, say so in one line with the reason and wait for my
 go-ahead. When I do ask for one, the local file stays the source and the Artifact is the
@@ -129,6 +131,14 @@ leaves; when they disagree with it, the official page wins and the disagreement 
 Prefer the docs' own examples: when the page shows the DSL block, the YAML step or the call, start from
 that example and adapt it, rather than writing the shape from memory. A copied example cannot invent a
 property name, a flag or a signature; a recalled one can.
+
+**Research: two sources, then run it.** Every finding from online research rests on at least two
+independent sources: the official page plus its source code, a release note, an issue thread or another
+project's docs. A search engine's summary is not a source; open the page it points to. Then, wherever the
+finding can run here, confirm it yourself: build it, call it, run a probe or a unit test, and report what
+ran. Each finding states its grounding: "2 sources, run here", "2 sources, not runnable here (needs macOS)",
+or "1 source". When the sources and a local run disagree, the run wins for the installed version, and the
+disagreement goes in the report.
 
 If a check confirms the assumption, ship it. If it contradicts or returns
 nothing, rewrite the claim with explicit grounding ("the stack trace
